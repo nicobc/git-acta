@@ -6,7 +6,7 @@ from pytest_subprocess import FakeProcess
 
 from acta.cli import main
 from acta.git.branch import TYPES, get_current_branch, switch_main, switch_new_branch
-from acta.git.state import get_branch_issue
+from acta.git.state import get_branch_issue, set_branch_issue
 from acta.github.label import TYPE_COLORS
 
 FAKE_REPO = "test-owner/test-repo"
@@ -270,20 +270,51 @@ class TestIssueStart:
         assert result.exit_code == 0, result.output
         assert result.output == "On branch feat/auth/5-terse, active issue is #5.\n"
 
-    @pytest.mark.usefixtures("git_repo_with_github_remote")
-    def test_fails_without_milestone(self, runner: CliRunner, fp: FakeProcess) -> None:
+    NO_MILESTONE_ISSUE_JSON = (
+        '{"number": 2, "title": "No milestone",'
+        ' "labels": [{"name": "type: feat"}], "milestone": null, "body": ""}'
+    )
+
+    def _register_no_milestone_issue(self, fp: FakeProcess) -> None:
         fp.register(  # pyright: ignore[reportUnknownMemberType]
             ["gh", "issue", "view", "2", "--repo", FAKE_REPO, "--json", ISSUE_VIEW_FIELDS],
-            stdout=(
-                '{"number": 2, "title": "No milestone",'
-                ' "labels": [{"name": "type: feat"}], "milestone": null, "body": ""}'
-            ),
+            stdout=self.NO_MILESTONE_ISSUE_JSON,
         )
+
+    @pytest.mark.usefixtures("git_repo_with_github_remote")
+    def test_fails_without_milestone_or_scope(self, runner: CliRunner, fp: FakeProcess) -> None:
+        self._register_no_milestone_issue(fp)
         result = runner.invoke(main, ["issue", "start", "2"])
         assert result.exit_code == 1
         assert result.output == (
-            "Error: Issue #2 has no milestone — assign it to a milestone first\n"
+            "Error: Issue #2 has no milestone — pass --scope to start it ad hoc\n"
         )
+
+    @pytest.mark.usefixtures("git_repo_with_github_remote")
+    def test_starts_ad_hoc_issue_with_scope(self, runner: CliRunner, fp: FakeProcess) -> None:
+        self._register_no_milestone_issue(fp)
+        result = runner.invoke(main, ["issue", "start", "2", "--scope", "pwa-auth"])
+        assert result.exit_code == 0, result.output
+        assert result.output == "On branch feat/pwa-auth/2-no-milestone, active issue is #2.\n"
+        assert get_current_branch() == "feat/pwa-auth/2-no-milestone"
+        assert get_branch_issue("feat/pwa-auth/2-no-milestone") == 2
+
+    @pytest.mark.usefixtures("git_repo_with_github_remote")
+    def test_scope_overrides_milestone(self, runner: CliRunner) -> None:
+        result = runner.invoke(main, ["issue", "start", "1", "--scope", "hotfix"])
+        assert result.exit_code == 0, result.output
+        assert get_current_branch() == "feat/hotfix/1-add-login"
+
+    @pytest.mark.usefixtures("git_repo_with_github_remote")
+    def test_resumes_ad_hoc_issue_without_scope(self, runner: CliRunner, fp: FakeProcess) -> None:
+        self._register_no_milestone_issue(fp)
+        switch_new_branch("feat/pwa-auth/2-no-milestone")
+        switch_main()
+        set_branch_issue("feat/pwa-auth/2-no-milestone", 2)
+        result = runner.invoke(main, ["issue", "start", "2"])
+        assert result.exit_code == 0, result.output
+        assert result.output == "Back on branch feat/pwa-auth/2-no-milestone, active issue is #2.\n"
+        assert get_current_branch() == "feat/pwa-auth/2-no-milestone"
 
     @pytest.mark.usefixtures("git_repo_with_github_remote")
     def test_fails_without_scope(self, runner: CliRunner, fp: FakeProcess) -> None:
