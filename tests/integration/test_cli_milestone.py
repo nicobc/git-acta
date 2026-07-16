@@ -92,6 +92,16 @@ def test_lists_no_milestones(runner: CliRunner, fp: FakeProcess) -> None:
 
 
 @pytest.mark.usefixtures("git_repo_with_github_remote")
+def test_closes_milestone(runner: CliRunner, fp: FakeProcess) -> None:
+    fp.register(  # pyright: ignore[reportUnknownMemberType]
+        ["gh", "api", f"{MILESTONE_API}/1", "--method", "PATCH", "-f", "state=closed"],
+    )
+    result = runner.invoke(main, ["milestone", "close", "1"])
+    assert result.exit_code == 0, result.output
+    assert result.output == "Milestone #1 closed.\n"
+
+
+@pytest.mark.usefixtures("git_repo_with_github_remote")
 def test_reopens_milestone(runner: CliRunner, fp: FakeProcess) -> None:
     fp.register(  # pyright: ignore[reportUnknownMemberType]
         ["gh", "api", f"{MILESTONE_API}/1", "--method", "PATCH", "-f", "state=open"],

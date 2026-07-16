@@ -1,4 +1,4 @@
-"""``acta milestone`` — create, list, and reopen GitHub milestones."""
+"""``acta milestone`` — create, list, close, and reopen GitHub milestones."""
 
 import click
 
@@ -6,6 +6,7 @@ from acta.cli.shared import CLIGroup, open_editor
 from acta.github import get_repo
 from acta.github.milestone import (
     MilestoneListItem,
+    milestone_close,
     milestone_create,
     milestone_edit,
     milestone_list,
@@ -32,7 +33,7 @@ def format_milestone_line(milestone_list_item: MilestoneListItem) -> str:
 
 @click.group(cls=CLIGroup)
 def milestone() -> None:
-    """Create, list, reopen, and edit milestones on the GitHub board."""
+    """Create, list, close, reopen, and edit milestones on the GitHub board."""
 
 
 @milestone.command(name="new")
@@ -69,6 +70,14 @@ def list_milestones() -> None:
     click.echo(f"{get_repo_name()} milestones:")
     for milestone_list_item in milestones:
         click.echo(format_milestone_line(milestone_list_item))
+
+
+@milestone.command(name="close")
+@click.argument("number", type=int)
+def close_milestone(number: int) -> None:
+    """Close a milestone. Deliberate only — ``ship`` never closes one for you."""
+    milestone_close(number)
+    click.echo(f"Milestone #{number} closed.")
 
 
 @milestone.command(name="reopen")

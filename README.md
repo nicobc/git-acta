@@ -167,19 +167,20 @@ Creates the branch from the issue's type and a scope — the issue's milestone s
 
 Because `issue start` recorded the active issue, `acta pr` appends `Closes #1` to the PR body without any extra flags. The issue is closed on GitHub when the PR is squash-merged.
 
-**Ship closes the milestone when all issues are done**
+**Ship clears the active issue**
 
 ```sh
 acta ship
 ```
 
-Clears the active issue after merging. If the milestone has no remaining open issues, git-acta closes it automatically and prints a confirmation.
+Clears the active issue after merging and closes the linked issue on GitHub. Milestones are never closed automatically — closing one is a deliberate `acta milestone close`, so a milestone stays open until you say otherwise.
 
 **Other board commands**
 
 ```sh
 acta board                          # session snapshot: active work + current milestone
 acta milestone list                 # list open milestones with issue counts
+acta milestone close 1              # close a milestone (deliberate, never automatic)
 acta milestone reopen 1             # reopen a closed milestone
 acta milestone edit 1 --title Auth  # edit a milestone's title, scope, or description
 acta issue list                     # list open issues, grouped by milestone
@@ -304,7 +305,7 @@ Displays the PR title and number, asks for confirmation, then executes in order:
 
 You end up on a clean, up-to-date `main` in one step.
 
-If the branch was started with `issue start`, `ship` also clears the active issue from local git config. If the linked issue's milestone has no remaining open issues after the merge, the milestone is closed automatically.
+If the branch was started with `issue start`, `ship` also clears the active issue from local git config. Milestones are never closed by `ship` — close them deliberately with `acta milestone close`.
 
 **Options**
 
@@ -388,6 +389,14 @@ acta milestone list
 ```
 
 The closed count is omitted when nothing is closed.
+
+### `milestone close NUMBER`
+
+Closes a milestone. Closing is always deliberate — `ship` never closes a milestone for you, even when its last issue merges — so a milestone stays open until you explicitly close it.
+
+```sh
+acta milestone close 1
+```
 
 ### `milestone reopen NUMBER`
 
