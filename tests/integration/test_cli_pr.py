@@ -13,8 +13,6 @@ from acta.git.commit import commit as git_commit
 from acta.git.state import get_branch_issue, set_branch_issue
 
 FAKE_REPO = "test-owner/test-repo"
-MILESTONE_API = f"repos/{FAKE_REPO}/milestones"
-ISSUE_FIELDS = "number,title,labels,milestone,body"
 PR_URL = f"https://github.com/{FAKE_REPO}/pull/1"
 
 # Output of a successful `acta pr`: the opened-PR line, the watch header, the one
@@ -213,14 +211,12 @@ class TestShipWithMilestone:
             ["gh", "pr", "merge", "1", "--squash", "--delete-branch", "--repo", FAKE_REPO],
         )
 
-    def test_clears_branch_state_on_ship(self, runner: CliRunner, fp: FakeProcess) -> None:
-        fp.register(  # pyright: ignore[reportUnknownMemberType]
-            ["gh", "issue", "view", "1", "--repo", FAKE_REPO, "--json", ISSUE_FIELDS],
-            stdout=(
-                '{"number": 1, "title": "Add login", "labels": [{"name": "type: feat"}],'
-                ' "milestone": null}'
-            ),
-        )
+    def test_closes_issue_and_clears_state_but_leaves_milestone_open(
+        self, runner: CliRunner
+    ) -> None:
+        # ship registers no milestone/issue-view gh calls (see _setup), so any
+        # attempt to inspect or close the milestone would fail as unregistered —
+        # proving ship never touches the milestone, only the linked issue.
         result = runner.invoke(main, ["ship", "-y"])
         assert result.exit_code == 0, result.output
         assert result.output == (
@@ -229,60 +225,6 @@ class TestShipWithMilestone:
             "Switched to main, pulled origin/main, deleted feat/auth, and pruned stale refs.\n"
         )
         assert get_branch_issue("feat/auth") is None
-
-    def test_closes_milestone_when_all_issues_done(
-        self, runner: CliRunner, fp: FakeProcess
-    ) -> None:
-        fp.register(  # pyright: ignore[reportUnknownMemberType]
-            ["gh", "issue", "view", "1", "--repo", FAKE_REPO, "--json", ISSUE_FIELDS],
-            stdout=(
-                '{"number": 1, "title": "Add login", "labels": [{"name": "type: feat"}],'
-                ' "milestone": {"number": 1, "title": "Auth System"}}'
-            ),
-        )
-        fp.register(  # pyright: ignore[reportUnknownMemberType]
-            ["gh", "api", f"{MILESTONE_API}/1"],
-            stdout=(
-                '{"number": 1, "title": "Auth System", "description": "scope: auth",'
-                ' "open_issues": 0, "state": "open"}'
-            ),
-        )
-        fp.register(  # pyright: ignore[reportUnknownMemberType]
-            ["gh", "api", f"{MILESTONE_API}/1", "--method", "PATCH", "-f", "state=closed"],
-        )
-        result = runner.invoke(main, ["ship", "-y"])
-        assert result.exit_code == 0, result.output
-        assert result.output == (
-            "Merged PR #1 feat/auth → main\n"
-            "Closed issue #1.\n"
-            "Switched to main, pulled origin/main, deleted feat/auth, and pruned stale refs.\n"
-            'Milestone #1 "Auth System" completed and closed.\n'
-        )
-
-    def test_does_not_close_milestone_with_open_issues(
-        self, runner: CliRunner, fp: FakeProcess
-    ) -> None:
-        fp.register(  # pyright: ignore[reportUnknownMemberType]
-            ["gh", "issue", "view", "1", "--repo", FAKE_REPO, "--json", ISSUE_FIELDS],
-            stdout=(
-                '{"number": 1, "title": "Add login", "labels": [{"name": "type: feat"}],'
-                ' "milestone": {"number": 1, "title": "Auth System"}}'
-            ),
-        )
-        fp.register(  # pyright: ignore[reportUnknownMemberType]
-            ["gh", "api", f"{MILESTONE_API}/1"],
-            stdout=(
-                '{"number": 1, "title": "Auth System", "description": "scope: auth",'
-                ' "open_issues": 2, "state": "open"}'
-            ),
-        )
-        result = runner.invoke(main, ["ship", "-y"])
-        assert result.exit_code == 0, result.output
-        assert result.output == (
-            "Merged PR #1 feat/auth → main\n"
-            "Closed issue #1.\n"
-            "Switched to main, pulled origin/main, deleted feat/auth, and pruned stale refs.\n"
-        )
 
 
 class TestWatch:

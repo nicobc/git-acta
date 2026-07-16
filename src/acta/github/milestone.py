@@ -112,7 +112,7 @@ def milestone_reopen(number: int) -> None:
 
 
 def milestone_close(number: int) -> None:
-    """Close a milestone (done automatically when its last issue ships).
+    """Close a milestone (a deliberate step via ``acta milestone close``).
 
     Captures the PATCH response so gh's raw milestone JSON is swallowed instead
     of printed — the gh wrapper echoes stdout to the terminal when not captured.
