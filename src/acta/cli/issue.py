@@ -6,9 +6,10 @@ import click
 
 from acta.cli.shared import TYPE_CHOICE, CLIGroup, open_editor
 from acta.git.branch import branch_exists, fetch_origin, switch_branch, switch_new_branch
-from acta.git.state import set_branch_issue
+from acta.git.state import find_branch_for_issue, set_branch_issue
 from acta.github.issue import (
     IssueInfo,
+    MilestoneRef,
     issue_close_not_planned,
     issue_create,
     issue_edit,
@@ -133,37 +134,74 @@ def list_issues(milestone_number: int | None) -> None:
             click.echo(line)
 
 
-@issue.command(name="start")
-@click.argument("number", type=int)
-def start_issue(number: int) -> None:
-    """Start work on an issue: switch to its branch and record the active issue.
+def resolve_scope(
+    number: int, provided_scope: str | None, milestone_ref: MilestoneRef | None
+) -> str:
+    """Resolve an issue's branch scope: an explicit --scope, else its milestone's.
 
-    Idempotent: if the issue's branch already exists, it switches to it (resume)
-    rather than erroring, so re-running ``start`` on an in-progress issue is safe.
+    Args:
+        number: The issue number, for error messages only.
+        provided_scope: The ``--scope`` value passed to ``issue start``, if any.
+        milestone_ref: The issue's milestone, or None for a backlog/ad-hoc issue.
+
+    Returns:
+        The scope to place in the branch name.
+
+    Raises:
+        click.ClickException: If no scope can be resolved — a milestone-less issue
+            started without ``--scope``, or a milestone whose description sets none.
     """
-    issue_info = issue_view(number)
-    issue_type = issue_info.type
-    milestone_ref = issue_info.milestone
+    if provided_scope:
+        return provided_scope
     if milestone_ref is None:
         raise click.ClickException(
-            f"Issue #{number} has no milestone — assign it to a milestone first"
+            f"Issue #{number} has no milestone — pass --scope to start it ad hoc"
         )
-    milestone_detail = milestone_view(milestone_ref.number)
-    scope = milestone_detail.scope
+    scope = milestone_view(milestone_ref.number).scope
     if not scope:
         raise click.ClickException(
             f"Milestone #{milestone_ref.number} has no scope — "
             "its description must start with 'scope: SCOPE'"
         )
-    slug = slugify_title(issue_info.title)
-    topic = f"{number}-{slug}" if slug else str(number)
-    branch_name = f"{issue_type}/{scope}/{topic}"
+    return scope
+
+
+@issue.command(name="start")
+@click.argument("number", type=int)
+@click.option(
+    "--scope",
+    "scope",
+    default=None,
+    help="Branch scope. Required for a milestone-less issue; overrides the milestone's otherwise.",
+)
+def start_issue(number: int, scope: str | None) -> None:
+    """Start work on an issue: switch to its branch and record the active issue.
+
+    The branch is ``type/scope/N-title-slug`` — the issue's type label and a scope
+    (from ``--scope`` or the issue's milestone), plus a slug of the number and title.
+    A milestone-less issue therefore needs ``--scope``, which is the ad-hoc path.
+
+    Idempotent: if the issue already has a recorded branch it switches back to it
+    (resume) rather than erroring — so re-running ``start`` is safe and needs no
+    ``--scope`` the second time, since the scope already lives in the branch name.
+    """
+    issue_info = issue_view(number)
     fetch_origin()
-    resumed = branch_exists(branch_name)
-    if resumed:
+    recorded_branch = find_branch_for_issue(number)
+    if recorded_branch is not None and branch_exists(recorded_branch):
+        branch_name = recorded_branch
+        resumed = True
         switch_branch(branch_name)
     else:
-        switch_new_branch(branch_name)
+        branch_scope = resolve_scope(number, scope, issue_info.milestone)
+        slug = slugify_title(issue_info.title)
+        topic = f"{number}-{slug}" if slug else str(number)
+        branch_name = f"{issue_info.type}/{branch_scope}/{topic}"
+        resumed = branch_exists(branch_name)
+        if resumed:
+            switch_branch(branch_name)
+        else:
+            switch_new_branch(branch_name)
     set_branch_issue(branch_name, number)
     status_words = "Back on" if resumed else "On"
     click.echo(f"{status_words} branch {branch_name}, active issue is #{number}.")

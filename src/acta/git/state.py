@@ -55,6 +55,20 @@ def get_branch_pr(branch: str) -> int | None:
     return entry.get("pr") if entry else None
 
 
+def find_branch_for_issue(number: int) -> str | None:
+    """Return the branch recorded for issue ``number``, or None if none is tracked.
+
+    The reverse of the branch→issue map. It lets ``acta issue start`` resume an
+    issue by switching to its existing branch without re-deriving the branch name
+    — which matters for milestone-less issues, whose scope lives only in that name
+    and would otherwise have to be re-supplied via ``--scope`` on every resume.
+    """
+    for branch, entry in _read().items():
+        if entry.get("issue") == number:
+            return branch
+    return None
+
+
 def set_branch_issue(branch: str, number: int) -> None:
     """Associate ``branch`` with issue ``number``, so ``acta pr`` can stamp Closes."""
     state = _read()

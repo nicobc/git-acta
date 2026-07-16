@@ -149,7 +149,7 @@ acta issue new "Fix token expiry" --type fix --milestone 1
 acta issue new "Write auth docs" --type docs --milestone 1
 ```
 
-A type is required. A milestone is optional at creation time — an issue without one sits in the backlog. Both are required before `issue start` can be used.
+A type is required. A milestone is optional — an issue without one sits in the backlog and is started ad hoc by passing `--scope` to `issue start`.
 
 **Start an issue**
 
@@ -161,7 +161,7 @@ acta issue start 1
 # Login form with magic link.
 ```
 
-Creates the branch from the issue's type and the milestone's scope, with a third segment from the issue number and title slug (`feat/auth/1-add-login`), switches to it, records the active issue in local git config, and prints the issue body so you have the description and acceptance criteria in front of you as you begin. From here, the standard commit/PR/ship workflow applies.
+Creates the branch from the issue's type and a scope — the issue's milestone scope, or `--scope` for a milestone-less issue — with a third segment from the issue number and title slug (`feat/auth/1-add-login`), switches to it, records the active issue in local git config, and prints the issue body so you have the description and acceptance criteria in front of you as you begin. From here, the standard commit/PR/ship workflow applies.
 
 **PR body gets `Closes #N` automatically**
 
@@ -417,7 +417,7 @@ acta milestone edit 1 -d "Now covers SSO too."
 
 ### `issue new TITLE`
 
-Creates a GitHub Issue. `--type` is required. `--milestone` is optional — an issue without one sits in the backlog. Both are required before `issue start` can be used. Type labels are created in the repository automatically on first use.
+Creates a GitHub Issue. `--type` is required. `--milestone` is optional — an issue without one sits in the backlog and is started ad hoc with `acta issue start --scope`. Type labels are created in the repository automatically on first use.
 
 ```sh
 acta issue new "Add login form" --type feat
@@ -457,11 +457,11 @@ Issues with no milestone are grouped last under `No milestone`.
 
 ### `issue start NUMBER`
 
-Starts work on an issue: creates the branch from the milestone's scope, switches to it, records the active issue in local git config, and prints the issue body. Requires the issue to have a type label and be assigned to a milestone.
+Starts work on an issue: creates its branch, switches to it, records the active issue in local git config, and prints the issue body. Requires the issue to have a type label.
 
-The branch is `type/scope/N-title-slug` — the issue's type and the milestone's scope, plus a third segment built from the issue number and a slug of its title. This keeps each issue on a distinct, self-describing branch even when several issues in a milestone share the same type and scope.
+The branch is `type/scope/N-title-slug` — the issue's type and a scope, plus a third segment built from the issue number and a slug of its title. The scope comes from `--scope` if given, otherwise the issue's milestone; a milestone-less issue is started ad hoc by passing `--scope`. This keeps each issue on a distinct, self-describing branch even when several share the same type and scope.
 
-`start` is idempotent: if the branch already exists, it switches to it (`Back on branch …`) instead of erroring, so re-running it to resume an in-progress issue is safe.
+`start` is idempotent: if the issue already has a recorded branch it switches back to it (`Back on branch …`) instead of erroring, so re-running it to resume is safe — and needs no `--scope` the second time, since the scope already lives in the branch name.
 
 ```sh
 acta issue start 1
@@ -472,6 +472,12 @@ acta issue start 1
 ```
 
 The issue body is printed so the description and acceptance criteria are in front of you as you start. The recorded active issue is used by `pr` (to append `Closes #N`) and cleared by `ship` (after merging).
+
+**Options**
+
+| Flag | Description |
+|------|-------------|
+| `--scope SCOPE` | Branch scope; required for a milestone-less issue, overrides the milestone's otherwise |
 
 ### `issue discard NUMBER`
 
