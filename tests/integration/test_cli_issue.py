@@ -432,6 +432,44 @@ def test_edits_issue_type_swaps_label(runner: CliRunner, fp: FakeProcess) -> Non
 
 
 @pytest.mark.usefixtures("git_repo_with_github_remote")
+def test_edits_issue_body_with_unchanged_type_keeps_label(
+    runner: CliRunner, fp: FakeProcess
+) -> None:
+    # Re-passing the current type alongside a body edit must NOT touch the label:
+    # a --remove-label + --add-label of the same label nets to gh dropping it.
+    fp.register(  # pyright: ignore[reportUnknownMemberType]
+        ["gh", "issue", "view", "1", "--repo", FAKE_REPO, "--json", ISSUE_VIEW_FIELDS],
+        stdout=(
+            '{"number": 1, "title": "Add login", "labels": [{"name": "type: feat"}],'
+            ' "milestone": null, "body": ""}'
+        ),
+    )
+    fp.register(  # pyright: ignore[reportUnknownMemberType]
+        ["gh", "issue", "edit", "1", "--repo", FAKE_REPO, "--body", "New body"],
+    )
+    result = runner.invoke(main, ["issue", "edit", "1", "--type", "feat", "-b", "New body"])
+    assert result.exit_code == 0, result.output
+    assert result.output == "Issue #1 updated.\n"
+
+
+@pytest.mark.usefixtures("git_repo_with_github_remote")
+def test_edits_type_on_unlabelled_issue_adds_without_removing(
+    runner: CliRunner, fp: FakeProcess
+) -> None:
+    # An issue with no type label: --type adds one (no remove to net it away).
+    fp.register(  # pyright: ignore[reportUnknownMemberType]
+        ["gh", "issue", "view", "1", "--repo", FAKE_REPO, "--json", ISSUE_VIEW_FIELDS],
+        stdout=('{"number": 1, "title": "Add login", "labels": [], "milestone": null, "body": ""}'),
+    )
+    fp.register(  # pyright: ignore[reportUnknownMemberType]
+        ["gh", "issue", "edit", "1", "--repo", FAKE_REPO, "--add-label", "type: feat"],
+    )
+    result = runner.invoke(main, ["issue", "edit", "1", "--type", "feat"])
+    assert result.exit_code == 0, result.output
+    assert result.output == "Issue #1 updated.\n"
+
+
+@pytest.mark.usefixtures("git_repo_with_github_remote")
 def test_issue_edit_requires_a_field(runner: CliRunner) -> None:
     result = runner.invoke(main, ["issue", "edit", "1"])
     assert result.exit_code == 2

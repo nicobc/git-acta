@@ -164,6 +164,12 @@ def issue_edit(
     name. Changing the type swaps the ``type: …`` label; if the new label does
     not exist yet, the edit is retried once after provisioning the label set
     (mirroring ``issue_create``). Captures gh's issue-URL output.
+
+    The type label is only touched when it actually changes. Emitting
+    ``--remove-label type: X --add-label type: X`` for an unchanged type makes gh
+    net the two out to *removing* the label — so a body-only edit that still
+    passes ``--type`` (its current value) would silently strip the type. When the
+    issue has no type label yet, the new one is added without a remove.
     """
     command_args = ["issue", "edit", str(number), "--repo", get_repo()]
     if title is not None:
@@ -175,18 +181,32 @@ def issue_edit(
     if type_label is None:
         gh(*command_args, capture=True)
         return
-    current_type = issue_view(number).type
-    command_args += [
-        "--remove-label",
-        f"type: {current_type}",
-        "--add-label",
-        f"type: {type_label}",
-    ]
+    current_type = _current_type_label(number)
+    if current_type == type_label:
+        # No-op type change: leave the label alone and apply the other fields.
+        gh(*command_args, capture=True)
+        return
+    if current_type is not None:
+        command_args += ["--remove-label", f"type: {current_type}"]
+    command_args += ["--add-label", f"type: {type_label}"]
     try:
         gh(*command_args, capture=True)
     except subprocess.CalledProcessError:
         ensure_type_labels()
         gh(*command_args, capture=True)
+
+
+def _current_type_label(number: int) -> str | None:
+    """Return an issue's current type (from its ``type: …`` label), or None if it has none.
+
+    Wraps ``issue_view``, which *raises* when a type label is missing, into a
+    None so ``issue_edit`` can add a type to an unlabelled issue rather than
+    failing on the read.
+    """
+    try:
+        return issue_view(number).type
+    except RuntimeError:
+        return None
 
 
 def _extract_type(labels: list[dict[str, str]]) -> str | None:
